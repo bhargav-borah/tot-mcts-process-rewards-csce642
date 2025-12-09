@@ -1,0 +1,22 @@
+name: tot-mcts
+channels:
+  - pytorch
+  - nvidia
+  - conda-forge
+  - defaults
+dependencies:
+  - python=3.10
+  - pytorch
+  - pytorch-cuda=12.1
+  - numpy
+  - pandas
+  - matplotlib
+  - seaborn
+  - pip
+  - pip:
+    - "unsloth[cu121-torch230] @ git+https://github.com/unslothai/unsloth.git"
+    - trl
+    - peft
+    - accelerate
+    - bitsandbytes
+    - unsloth_zoo
