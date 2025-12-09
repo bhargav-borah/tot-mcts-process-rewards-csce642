@@ -3,12 +3,28 @@ import torch
 from unsloth import FastLanguageModel
 from src.mcts_tot import TreeOfThoughtMCTS
 import os
-import json
+import argparse
+
+def parse_args():
+    parser = argparse.ArgumentParser(description="Run MCTS Inference")
+    
+    parser.add_argument("--checkpoint_path", type=str, default="checkpoints/checkpoint-12500", help="Path to the LLM checkpoint")
+    parser.add_argument("--policy_path", type=str, default="policy_network_final.pt", help="Path to the trained policy network")
+    parser.add_argument("--test_data", type=str, default="data/gsm8k-subset/test.parquet", help="Path to test data parquet")
+    parser.add_argument("--output_file", type=str, default="inference_results.csv", help="Output CSV file")
+    
+    parser.add_argument("--n_simulations", type=int, default=50, help="Number of MCTS simulations")
+    parser.add_argument("--max_depth", type=int, default=12, help="Max depth")
+    parser.add_argument("--n_branches", type=int, default=3, help="Branching factor")
+    
+    return parser.parse_args()
 
 def main():
-    checkpoint_path = os.path.abspath("checkpoints/checkpoint-12500")
+    args = parse_args()
     
+    checkpoint_path = os.path.abspath(args.checkpoint_path)
     print(f"Loading model from {checkpoint_path}...")
+    
     model, tokenizer = FastLanguageModel.from_pretrained(
         model_name=checkpoint_path,
         max_seq_length=2048,
@@ -22,10 +38,10 @@ def main():
     mcts = TreeOfThoughtMCTS(
         model=model,
         tokenizer=tokenizer,
-        n_simulations=50,          
-        max_depth=12,
+        n_simulations=args.n_simulations,          
+        max_depth=args.max_depth,
         c_puct=1.5,                
-        n_branches=3,
+        n_branches=args.n_branches,
         temperature=0.7,
         gamma=1.0,                 
         process_reward_type="self_critic", 
@@ -36,11 +52,9 @@ def main():
         buffer_capacity=10000,
     )
 
-    policy_path = 'policy_network_final.pt'
-    
-    if os.path.exists(policy_path):
-        print(f"Loading trained policy network from {policy_path}...")
-        checkpoint = torch.load(policy_path, map_location=mcts.device)
+    if os.path.exists(args.policy_path):
+        print(f"Loading trained policy network from {args.policy_path}...")
+        checkpoint = torch.load(args.policy_path, map_location=mcts.device)
 
         if isinstance(checkpoint, dict) and 'model_state_dict' in checkpoint:
             print("Loading model state from checkpoint dictionary...")
@@ -50,27 +64,24 @@ def main():
 
         mcts.policy_net.eval() 
     else:
-        print(f"WARNING: {policy_path} not found. Running with initialized weights (random).")
+        print(f"WARNING: {args.policy_path} not found. Running with initialized weights (random).")
 
-    test_parquet_path = os.path.abspath("data/gsm8k-subset/test.parquet")
-    if not os.path.exists(test_parquet_path):
-        print(f"Error: Test data not found at {test_parquet_path}")
+    if not os.path.exists(args.test_data):
+        print(f"Error: Test data not found at {args.test_data}")
         return
 
-    test_subset = pd.read_parquet(test_parquet_path)
+    test_subset = pd.read_parquet(args.test_data)
     print(f"Loaded {len(test_subset)} test examples.")
 
-    n_test = len(test_subset) 
     results = []
-
-    print(f"\n=== Running Inference on {n_test} Examples ===")
+    print(f"\n=== Running Inference on {len(test_subset)} Examples ===")
 
     for idx, row in test_subset.iterrows():
         problem = row['question']
         answer = row['answer']
         ground_truth = mcts._extract_answer(answer)
 
-        print(f"\nTest Problem {idx+1}/{n_test}: {problem[:50]}...")
+        print(f"\nTest Problem {idx+1}/{len(test_subset)}: {problem[:50]}...")
 
         best_steps, score = mcts.search(
             problem,
@@ -95,8 +106,8 @@ def main():
         print(f"Result: {'✅' if is_correct else '❌'} | Pred: {predicted} | GT: {ground_truth}")
 
     results_df = pd.DataFrame(results)
-    results_df.to_csv('inference_results.csv', index=False)
-    print("\nInference Complete. Results saved to inference_results.csv")
+    results_df.to_csv(args.output_file, index=False)
+    print(f"\nInference Complete. Results saved to {args.output_file}")
     print(f"Accuracy: {results_df['is_correct'].mean():.2%}")
 
 if __name__ == "__main__":

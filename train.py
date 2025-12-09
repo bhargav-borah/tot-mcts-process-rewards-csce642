@@ -3,12 +3,36 @@ import torch
 from unsloth import FastLanguageModel
 from src.mcts_tot import TreeOfThoughtMCTS
 import os
-import re
+import argparse
+
+def parse_args():
+    parser = argparse.ArgumentParser(description="Train MCTS Policy Network")
+    
+    # Model & Data paths
+    parser.add_argument("--checkpoint_path", type=str, default="checkpoints/checkpoint-12500", help="Path to the model checkpoint")
+    parser.add_argument("--train_data", type=str, default="data/gsm8k-subset/train.parquet", help="Path to training data parquet")
+    parser.add_argument("--log_file", type=str, default="mcts_training_log.jsonl", help="Path to log file")
+    
+    # MCTS Hyperparameters
+    parser.add_argument("--n_simulations", type=int, default=50, help="Number of MCTS simulations per step")
+    parser.add_argument("--max_depth", type=int, default=12, help="Maximum depth of reasoning tree")
+    parser.add_argument("--n_branches", type=int, default=3, help="Number of branches to explore per node")
+    parser.add_argument("--c_puct", type=float, default=1.5, help="Exploration constant")
+    parser.add_argument("--temperature", type=float, default=0.7, help="Sampling temperature")
+    
+    # Training Hyperparameters
+    parser.add_argument("--lr", type=float, default=1e-4, help="Learning rate")
+    parser.add_argument("--epochs", type=int, default=3, help="Epochs per training step")
+    parser.add_argument("--batch_size", type=int, default=32, help="Batch size for policy training")
+    
+    return parser.parse_args()
 
 def main():
-    checkpoint_path = os.path.abspath("checkpoints/checkpoint-12500")
+    args = parse_args()
     
+    checkpoint_path = os.path.abspath(args.checkpoint_path)
     print(f"Loading model from {checkpoint_path}...")
+    
     model, tokenizer = FastLanguageModel.from_pretrained(
         model_name=checkpoint_path,
         max_seq_length=2048,
@@ -22,11 +46,11 @@ def main():
     mcts = TreeOfThoughtMCTS(
         model=model,
         tokenizer=tokenizer,
-        n_simulations=50,         
-        max_depth=12,
-        c_puct=1.5,                
-        n_branches=3,
-        temperature=0.7,
+        n_simulations=args.n_simulations,         
+        max_depth=args.max_depth,
+        c_puct=args.c_puct,                
+        n_branches=args.n_branches,
+        temperature=args.temperature,
         gamma=0.95,                 
         process_reward_type="self_critic",
         process_reward_scale=0.5,  
@@ -36,20 +60,18 @@ def main():
         buffer_capacity=10000,
     )
 
-    optimizer = torch.optim.Adam(mcts.policy_net.parameters(), lr=1e-4, weight_decay=1e-4)
+    optimizer = torch.optim.Adam(mcts.policy_net.parameters(), lr=args.lr, weight_decay=1e-4)
 
     print("\n=== Training on GSM8K Subset ===")
-
-    train_parquet_path = os.path.abspath("data/gsm8k-subset/train.parquet")
-    if not os.path.exists(train_parquet_path):
-        print(f"Error: Training data not found at {train_parquet_path}")
+    
+    if not os.path.exists(args.train_data):
+        print(f"Error: Training data not found at {args.train_data}")
         return
 
-    train_subset = pd.read_parquet(train_parquet_path)
+    train_subset = pd.read_parquet(args.train_data)
     n_train = len(train_subset)
 
-    log_file = 'mcts_training_log_exp002_selfcritic.jsonl'
-    print(f"Logging detailed stats to {log_file}")
+    print(f"Logging detailed stats to {args.log_file}")
 
     for idx, row in train_subset.iterrows():
         problem = row['question']
@@ -73,9 +95,9 @@ def main():
         terminal_reward = mcts.stats['terminal_reward'][-1]
         step_rewards = mcts.stats['step_rewards'][-1]
 
-        mcts.log_last_problem_to_jsonl(log_file)
+        mcts.log_last_problem_to_jsonl(args.log_file)
 
-        print(f"\n[{idx+1}/{n_train}] Problem: {problem}...")
+        print(f"\n[{idx+1}/{n_train}] Problem: {problem[:50]}...")
         print(f"GT: {ground_truth} | Pred: {predicted} | Correct: {is_correct} | "
               f"Terminal: {reached_terminal} | Total rewards in reasoning path: {score:.2f} | Steps: {len(best_steps)}")
         print(f"Rewards: {step_rewards} + Terminal: {terminal_reward}")
@@ -92,21 +114,21 @@ def main():
                 print("WARNING: Did not reach terminal state (no #### found)!")
 
             print(f"Saving error checkpoint for problem {idx+1}...")
-            mcts.save_policy_model(f'policy_network_checkpoint_exp001_selfcritic_{idx+1}_error.pt', optimizer)
+            mcts.save_policy_model(f'policy_network_checkpoint_{idx+1}_error.pt', optimizer)
             print("="*80 + "\n")
 
         print(f"\nTraining policy network after {idx+1} problems...")
-        mcts.train_policy_net(optimizer, batch_size=32, epochs=3)
+        mcts.train_policy_net(optimizer, batch_size=args.batch_size, epochs=args.epochs)
 
         if mcts.stats['cumulative_accuracy']:
              print(f"Cumulative Accuracy: {mcts.stats['cumulative_accuracy'][-1]:.4f}")
 
-        mcts.save_policy_model(f'policy_network_checkpoint_exp001_selfcritic_{idx+1}.pt', optimizer)
-        mcts.save_statistics('mcts_training_stats_checkpoint_exp001_selfcritic')
+        mcts.save_policy_model(f'policy_network_checkpoint_{idx+1}.pt', optimizer)
+        mcts.save_statistics('mcts_training_stats_checkpoint')
 
     mcts.print_summary()
-    mcts.save_statistics('mcts_training_stats_exp002_selfcritic')
-    mcts.save_policy_model('policy_network_final_exp002_selfcritic.pt', optimizer)
+    mcts.save_statistics('mcts_training_stats_final')
+    mcts.save_policy_model('policy_network_final.pt', optimizer)
 
 if __name__ == "__main__":
     main()
