@@ -2,6 +2,13 @@
 
 This repository contains an implementation of Tree of Thoughts (ToT) reasoning using Monte Carlo Tree Search (MCTS) and process rewards, designed to work with LLMs.
 
+## Quick Start (Recommended)
+
+The simplest way to run the model and explore the code is by using the provided Jupyter Notebooks. These notebooks allow you to interactively run training and inference using the frozen model checkpoints and the policy network. 
+
+*   **`notebooks/training.ipynb`**: Walkthrough for the training loop.
+*   **`notebooks/inference.ipynb`**: Walkthrough for running evaluation.
+
 ## Structure
 
 - `src/mcts_tot.py`: Contains the core classes `MCTSNode`, `PolicyNetwork`, and `TreeOfThoughtMCTS`.
@@ -26,7 +33,9 @@ The experiments rely on a fine-tuned model checkpoint (`checkpoint-12500`). You 
 After downloading, place the `checkpoint-12500` folder inside the `checkpoints/` directory. The structure should look like:
 `checkpoints/checkpoint-12500/`
 
-## Usage
+The checkpoints for the trained policy network can be found in the `experiments/` directory.
+
+## Usage (Scripts)
 
 ### Training
 
