@@ -8,6 +8,9 @@ The simplest way to run the model and explore the code is by using the provided 
 
 *   **`notebooks/training.ipynb`**: Walkthrough for the training loop.
 *   **`notebooks/inference.ipynb`**: Walkthrough for running evaluation.
+When loading checkpoint path and dataset, make sure you change the file path to adapt your file path.
+e.g. checkpoint_path = "/content/drive/MyDrive/checkpoint-12500"\
+and "train_subset = pd.read_parquet('/content/drive/MyDrive/tot-mcts-process-rewards-csce642/data/gsm8k-subset')"
 
 ## Structure
 
